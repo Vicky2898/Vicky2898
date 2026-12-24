@@ -66,7 +66,9 @@ function tinte(h, f) { return rgbHex(hexRGB(h).map(v => v + (255 - v) * f)); }
 
 function estilo(c) {
   const col = (c.M.color || '1F4E79').replace('#', '').toUpperCase();
-  return { col, claro: tinte(col, 0.86), muyClaro: tinte(col, 0.93), ficha: (c.M.estilo || 'ficha') === 'ficha' };
+  /* Letra y firmas: Times New Roman y firmas sin línea por defecto (firma electrónica) */
+  const fuente = c.M.fuente || 'Times New Roman';
+  return { col, claro: tinte(col, 0.86), muyClaro: tinte(col, 0.93), ficha: (c.M.estilo || 'ficha') === 'ficha', fuente, pdfFuente: /times/i.test(fuente) ? 'times' : 'helvetica', lineaFirma: c.M.lineaFirma === 'Sí' };
 }
 
 let _trebol = null;
@@ -260,7 +262,7 @@ async function buildDocx(doc, c) {
     } else {
       kids.push(new Paragraph({ children: [], spacing: { before: 700 } }));
     }
-    kids.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: '______________________________', size: 18 })], spacing: { after: 0 } }));
+    if (st.lineaFirma) kids.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: '______________________________', size: 18 })], spacing: { after: 0 } }));
     if (s.top) kids.push(par(s.top, { bold: true, size: 18, align: 'c', after: 0 }));
     if (s.name) kids.push(par(s.name, { bold: !s.top, size: 18, align: 'c', after: 0 }));
     kids.push(par(s.role || '', { size: 16, align: 'c', after: 0 }));
@@ -364,7 +366,7 @@ async function buildDocx(doc, c) {
   const d = new D.Document({
     creator: c.I.razonSocial || '',
     title: doc.title,
-    styles: { default: { document: { run: { font: 'Arial', size: 20, color: COLOR_TEXTO } } } },
+    styles: { default: { document: { run: { font: st.fuente, size: /times/i.test(st.fuente) ? 22 : 20, color: COLOR_TEXTO } } } },
     sections: [{
       properties: { page: { size: { width: 11906, height: 16838, orientation: doc.landscape ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT }, margin: { top: 1134, bottom: 1000, left: 1134, right: 1134, header: 450, footer: 400 } } },
       headers: { default: new Header({ children: headerKids.length ? headerKids : [new Paragraph({ children: [] })] }) },
@@ -397,6 +399,7 @@ function griegoEnPartes(w) {
 function buildPDF(doc, c) {
   const { jsPDF } = window.jspdf;
   const st = estilo(c);
+  const FN = st.pdfFuente;
   const COL = hexRGB(st.col), CLARO = hexRGB(st.claro);
   const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: doc.landscape ? 'l' : 'p' });
   const PW = pdf.internal.pageSize.getWidth(), PH = pdf.internal.pageSize.getHeight();
@@ -435,7 +438,7 @@ function buildPDF(doc, c) {
       });
       if (li < arr.length - 1) palabras.push({ br: true });
     });
-    const fuente = (p) => p.sym ? pdf.setFont('symbol', 'normal') : pdf.setFont('helvetica', p.b ? (p.it ? 'bolditalic' : 'bold') : (p.it ? 'italic' : 'normal'));
+    const fuente = (p) => p.sym ? pdf.setFont('symbol', 'normal') : pdf.setFont(FN, p.b ? (p.it ? 'bolditalic' : 'bold') : (p.it ? 'italic' : 'normal'));
     const medir = (p) => p.partes ? p.partes.reduce((a, q) => { fuente(q); return a + pdf.getTextWidth(q.w); }, 0) : (fuente(p), pdf.getTextWidth(p.w));
     fuente({});
     const esp = pdf.getTextWidth(' ');
@@ -460,7 +463,7 @@ function buildPDF(doc, c) {
       linea.push(p); ancholinea += (linea.length > 1 ? esp : 0) + p.ancho;
     });
     if (linea.length) dibujar(true);
-    pdf.setFont('helvetica', 'normal');
+    pdf.setFont(FN, 'normal');
     pdf.setTextColor(31, 42, 51);
   }
 
@@ -487,7 +490,7 @@ function buildPDF(doc, c) {
       })),
       margin: { left: ML, right: MR, top: TOP, bottom: BOT },
       theme: 'grid',
-      styles: { font: 'helvetica', fontSize: o.small ? 7.5 : 8.5, cellPadding: 1.4, textColor: [31, 42, 51], lineColor: [122, 136, 148], lineWidth: 0.2, valign: 'top', overflow: 'linebreak', minCellHeight: o.tall ? 7.5 : 0 },
+      styles: { font: FN, fontSize: o.small ? 7.5 : 8.5, cellPadding: 1.4, textColor: [31, 42, 51], lineColor: [122, 136, 148], lineWidth: 0.2, valign: 'top', overflow: 'linebreak', minCellHeight: o.tall ? 7.5 : 0 },
       headStyles: { fillColor: COL, textColor: [255, 255, 255], fontStyle: 'bold', valign: 'middle', halign: 'center' },
       columnStyles: colStyles,
       rowPageBreak: 'avoid',
@@ -511,29 +514,28 @@ function buildPDF(doc, c) {
       grupo.forEach((s, k) => {
         const x0 = ML + k * colW, cx = x0 + colW / 2;
         let yy = y;
-        if (s.label) { pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8); pdf.text(s.label + ':', x0 + 3, yy + 3); }
+        if (s.label) { pdf.setFont(FN, 'bold'); pdf.setFontSize(8); pdf.text(s.label + ':', x0 + 3, yy + 3); }
         if (s.sello && c.I.sello) {
           const d = imgDims(c.I.sello, 32, 22);
           pdf.addImage(c.I.sello.data, 'PNG', cx - d.width / 2, yy + 2, d.width, d.height);
         }
         yy += 20;
-        pdf.setDrawColor(40, 40, 40); pdf.setLineWidth(0.3);
-        pdf.line(cx - colW * 0.38, yy, cx + colW * 0.38, yy);
+        if (st.lineaFirma) { pdf.setDrawColor(40, 40, 40); pdf.setLineWidth(0.3); pdf.line(cx - colW * 0.38, yy, cx + colW * 0.38, yy); }
         yy += 4;
         pdf.setFontSize(8.5);
-        if (s.top) { pdf.setFont('helvetica', 'bold'); pdf.splitTextToSize(s.top, colW - 6).forEach(l => { pdf.text(l, cx, yy, { align: 'center' }); yy += 3.8; }); }
-        if (s.name) { pdf.setFont('helvetica', s.top ? 'normal' : 'bold'); pdf.splitTextToSize(s.name, colW - 6).forEach(l => { pdf.text(l, cx, yy, { align: 'center' }); yy += 3.8; }); }
-        pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7.8);
+        if (s.top) { pdf.setFont(FN, 'bold'); pdf.splitTextToSize(s.top, colW - 6).forEach(l => { pdf.text(l, cx, yy, { align: 'center' }); yy += 3.8; }); }
+        if (s.name) { pdf.setFont(FN, s.top ? 'normal' : 'bold'); pdf.splitTextToSize(s.name, colW - 6).forEach(l => { pdf.text(l, cx, yy, { align: 'center' }); yy += 3.8; }); }
+        pdf.setFont(FN, 'normal'); pdf.setFontSize(7.8);
         (s.role || '').split('\n').forEach(r => pdf.splitTextToSize(r, colW - 6).forEach(l => { pdf.text(l, cx, yy, { align: 'center' }); yy += 3.5; }));
         if (s.ced) pdf.text('C.I. ' + s.ced, cx, yy, { align: 'center' });
       });
       y += alto;
     }
-    pdf.setFontSize(FS); pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(FS); pdf.setFont(FN, 'normal');
   }
 
   if (ficha) {
-    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(15); pdf.setTextColor(...COL);
+    pdf.setFont(FN, 'bold'); pdf.setFontSize(15); pdf.setTextColor(...COL);
     pdf.splitTextToSize(e.title.toUpperCase(), CW).forEach(l => { pdf.text(l, PW / 2, y + 5, { align: 'center' }); y += 7; });
     pdf.setTextColor(31, 42, 51);
     if (e.subtitle) { y += 1; rich(e.subtitle, ML, CW, { align: 'c', italic: true, size: 9, color: [74, 85, 96] }); }
@@ -557,7 +559,7 @@ function buildPDF(doc, c) {
       case 'list':
         b.items.forEach((it, i) => {
           espacio(LH);
-          pdf.setFontSize(FS); pdf.setFont('helvetica', 'normal');
+          pdf.setFontSize(FS); pdf.setFont(FN, 'normal');
           pdf.text(b.ordered ? `${i + 1}.` : '•', ML + 2, y + LH * 0.75);
           rich(it, ML + 7, CW - 7, { align: 'j' });
           y += 1;
@@ -578,8 +580,8 @@ function buildPDF(doc, c) {
       }
       case 'legend': {
         espacio(6 + b.items.length * 4.5);
-        pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8); pdf.text('Leyenda:', ML, y + 3); y += 5;
-        pdf.setFont('helvetica', 'normal');
+        pdf.setFont(FN, 'bold'); pdf.setFontSize(8); pdf.text('Leyenda:', ML, y + 3); y += 5;
+        pdf.setFont(FN, 'normal');
         b.items.forEach(i => {
           let x = ML;
           if (i.fill) { pdf.setFillColor(...hexRGB(i.fill)); pdf.rect(ML, y, 6, 3, 'F'); x += 8; }
@@ -590,15 +592,15 @@ function buildPDF(doc, c) {
       }
       case 'sign': y += 2; firmas(b.items); break;
       case 'big': {
-        pdf.setFont('helvetica', 'bold');
+        pdf.setFont(FN, 'bold');
         let size = 40;
         let lines;
         do { pdf.setFontSize(size); lines = b.text.split('\n').flatMap(t => pdf.splitTextToSize(t, CW)); size -= 2; } while (lines.length * size * 0.5 > PH * 0.45 && size > 18);
         const lh = (size + 2) * 0.45;
         y = Math.max(y, doc.blocks[0] === b ? PH * 0.25 : y + 6);
         lines.forEach(l => { pdf.text(l, PW / 2, y, { align: 'center' }); y += lh; });
-        if (b.sub) { pdf.setFont('helvetica', 'normal'); pdf.setFontSize(14); y += 4; pdf.splitTextToSize(b.sub, CW).forEach(l => { pdf.text(l, PW / 2, y, { align: 'center' }); y += 6; }); }
-        pdf.setFontSize(FS); pdf.setFont('helvetica', 'normal');
+        if (b.sub) { pdf.setFont(FN, 'normal'); pdf.setFontSize(14); y += 4; pdf.splitTextToSize(b.sub, CW).forEach(l => { pdf.text(l, PW / 2, y, { align: 'center' }); y += 6; }); }
+        pdf.setFontSize(FS); pdf.setFont(FN, 'normal');
         break;
       }
       case 'trebol': {
@@ -624,13 +626,13 @@ function buildPDF(doc, c) {
       pdf.line(ML + w1 + w2, y0, ML + w1 + w2, y0 + h);
       pdf.line(ML + w1, y0 + h / 2, ML + CW, y0 + h / 2);
       if (c.I.logo) { const d = imgDims(c.I.logo, w1 - 4, h - 4); pdf.addImage(c.I.logo.data, 'PNG', ML + (w1 - d.width) / 2, y0 + (h - d.height) / 2, d.width, d.height); }
-      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9.5);
+      pdf.setFont(FN, 'bold'); pdf.setFontSize(9.5);
       const li = pdf.splitTextToSize(e.inst, w2 - 4).slice(0, 2);
       li.forEach((l, k) => pdf.text(l, ML + w1 + w2 / 2, y0 + 5 + k * 4 + (li.length === 1 ? 2 : 0), { align: 'center' }));
       pdf.setFontSize(8.5);
       const lt = pdf.splitTextToSize(e.title.toUpperCase(), w2 - 4).slice(0, 2);
       lt.forEach((l, k) => pdf.text(l, ML + w1 + w2 / 2, y0 + h / 2 + 5 + k * 3.8 + (lt.length === 1 ? 2 : 0), { align: 'center' }));
-      pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7.5);
+      pdf.setFont(FN, 'normal'); pdf.setFontSize(7.5);
       const xm = ML + w1 + w2 + 2;
       pdf.text(pdf.splitTextToSize(`Código: ${e.code}`, w3 - 3)[0], xm, y0 + 4.5);
       pdf.text(`Versión: ${e.version}`, xm, y0 + 9);
@@ -639,17 +641,17 @@ function buildPDF(doc, c) {
     } else if (doc.kind === 'carta') {
       let x = ML;
       if (c.I.logo) { const d = imgDims(c.I.logo, 40, 16); pdf.addImage(c.I.logo.data, 'PNG', ML, 10, d.width, d.height); x = ML + d.width + 4; }
-      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.text(pdf.splitTextToSize(e.inst, PW - MR - x)[0], PW - MR, 15, { align: 'right' });
-      if (e.comercial) { pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.text(e.comercial, PW - MR, 19, { align: 'right' }); }
+      pdf.setFont(FN, 'bold'); pdf.setFontSize(9); pdf.text(pdf.splitTextToSize(e.inst, PW - MR - x)[0], PW - MR, 15, { align: 'right' });
+      if (e.comercial) { pdf.setFont(FN, 'normal'); pdf.setFontSize(8); pdf.text(e.comercial, PW - MR, 19, { align: 'right' }); }
       pdf.setDrawColor(...COL); pdf.line(ML, 28, PW - MR, 28);
     }
-    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7.2); pdf.setTextColor(74, 85, 96); pdf.setDrawColor(122, 136, 148);
+    pdf.setFont(FN, 'normal'); pdf.setFontSize(7.2); pdf.setTextColor(74, 85, 96); pdf.setDrawColor(122, 136, 148);
     if (doc.kind === 'carta') {
       pdf.line(ML, PH - 16, PW - MR, PH - 16);
       pdf.splitTextToSize(pieCarta(c), CW - 20).slice(0, 2).forEach((l, k) => pdf.text(l, PW / 2, PH - 12 + k * 3.5, { align: 'center' }));
       pdf.text(`${i}/${total}`, PW - MR, PH - 12, { align: 'right' });
     } else if (doc.kind === 'sgc') {
-      pdf.setFont('helvetica', 'italic');
+      pdf.setFont(FN, 'italic');
       const t = pdf.splitTextToSize(`${pieSgc(doc, c)} | Página ${i} de ${total}`, CW)[0];
       pdf.text(t, PW / 2, PH - 10, { align: 'center' });
     } else {

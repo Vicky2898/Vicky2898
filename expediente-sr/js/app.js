@@ -145,9 +145,10 @@ async function guardarArchivo(nombre, blob) {
   aviso(`Descargado: ${nombre}`);
 }
 function nombreArchivo(doc) {
-  const inst = (S().inst.nombreComercial || S().inst.razonSocial || 'institucion').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '').slice(0, 30);
-  const tit = doc.title.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w]+/g, '_').slice(0, 50);
-  return `${doc.code}_${tit}_${inst}`;
+  /* Nombres cortos: Windows no descomprime rutas de más de 260 caracteres */
+  const tipo = String(doc.code || doc.id).split('-' + (S().meta.siglas || '§'))[0];
+  const tit = doc.title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, ' ').trim().slice(0, 45).trim();
+  return `${tipo} - ${tit}`;
 }
 
 /* ---------- avisos ---------- */
@@ -249,6 +250,9 @@ const F_META = [
   { k: 'meta.plantilla', l: 'Plantilla de código', span: 2, help: 'Ej.: BT-POE-QCA2-RM-PR-OSR-2026-01. Use {TIPO}, {SIGLAS}, {PRAC}, {AÑO}, {N}' },
   { k: 'meta.estilo', l: 'Estilo de encabezado', type: 'select', opts: ['ficha', 'control'], help: 'ficha: título y tabla de control al inicio · control: tabla en cada página' },
   { k: 'meta.color', l: 'Color institucional', type: 'color' },
+  { k: 'meta.fuente', l: 'Letra de los documentos', type: 'select', opts: ['Times New Roman', 'Arial'] },
+  { k: 'meta.lineaFirma', l: 'Línea sobre la firma', type: 'select', opts: ['No', 'Sí'], help: 'No: espacio limpio para la firma electrónica' },
+  { k: 'meta.firmaOSR', l: 'Firma del OSR en los documentos', type: 'select', opts: ['Nombre y cargo', 'Solo el cargo'], help: 'Solo el cargo: la firma dice «Oficial de Seguridad Radiológica», sin nombre' },
   { k: 'meta.version', l: 'Versión de los documentos' },
   { k: 'meta.fechaEmision', l: 'Fecha de emisión', type: 'date' },
   { k: 'meta.anioPlan', l: 'Año del plan y registros' },

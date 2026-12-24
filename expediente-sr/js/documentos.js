@@ -94,7 +94,7 @@ function crearContexto(S) {
   const repNombre = I.repEmpresa ? `Rep.: ${ph(I.repLegal, 'Nombre del representante')}` : ph(I.repLegal, 'Representante legal');
   const firmas = {
     rep: { top: repTop, name: repNombre, role: I.repEmpresa || /representante legal/i.test(I.repCargo || '') ? 'Representante Legal / Licenciatario' : [I.repCargo || 'Gerente General', 'Representante Legal / Licenciatario'].join('\n'), ced: I.repCedula, sello: true },
-    osr: { top: R.osrProfesion ? R.osrProfesion.toUpperCase() : '', name: [R.osrTitulo, ph(R.osrNombre, R.osrAplica ? 'Nombre del OSR' : 'Nombre del responsable')].filter(Boolean).join(' '), role: R.osrAplica && R.osrAut ? `${rolOSR}\nAutorización OSR: ${R.osrAut}` : rolOSR, ced: R.osrCedula },
+    osr: M.firmaOSR === 'Solo el cargo' ? { top: '', name: '', role: rolOSR, ced: '' } : { top: R.osrProfesion ? R.osrProfesion.toUpperCase() : '', name: [R.osrTitulo, ph(R.osrNombre, R.osrAplica ? 'Nombre del OSR' : 'Nombre del responsable')].filter(Boolean).join(' '), role: R.osrAplica && R.osrAut ? `${rolOSR}\nAutorización OSR: ${R.osrAut}` : rolOSR, ced: R.osrCedula },
     med: { name: [R.medTitulo, ph(R.medNombre, 'Nombre del ' + P.profResp)].filter(Boolean).join(' '), role: P.tituloResp, ced: R.medCedula }
   };
   /* Si el representante legal es también responsable (consultorios), no repetir firmas idénticas */
