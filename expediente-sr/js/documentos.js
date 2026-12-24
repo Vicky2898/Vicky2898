@@ -93,7 +93,7 @@ function crearContexto(S) {
   const repTop = I.repEmpresa ? I.repEmpresa : '';
   const repNombre = I.repEmpresa ? `Rep.: ${ph(I.repLegal, 'Nombre del representante')}` : ph(I.repLegal, 'Representante legal');
   const firmas = {
-    rep: { top: repTop, name: repNombre, role: I.repEmpresa ? 'Representante Legal / Licenciatario' : [I.repCargo || 'Gerente General', 'Representante Legal / Licenciatario'].join('\n'), ced: I.repCedula, sello: true },
+    rep: { top: repTop, name: repNombre, role: I.repEmpresa || /representante legal/i.test(I.repCargo || '') ? 'Representante Legal / Licenciatario' : [I.repCargo || 'Gerente General', 'Representante Legal / Licenciatario'].join('\n'), ced: I.repCedula, sello: true },
     osr: { top: R.osrProfesion ? R.osrProfesion.toUpperCase() : '', name: [R.osrTitulo, ph(R.osrNombre, R.osrAplica ? 'Nombre del OSR' : 'Nombre del responsable')].filter(Boolean).join(' '), role: R.osrAplica && R.osrAut ? `${rolOSR}\nAutorización OSR: ${R.osrAut}` : rolOSR, ced: R.osrCedula },
     med: { name: [R.medTitulo, ph(R.medNombre, 'Nombre del ' + P.profResp)].filter(Boolean).join(' '), role: P.tituloResp, ced: R.medCedula }
   };
@@ -112,11 +112,19 @@ function aprobaciones(c) {
   return SIGN(items);
 }
 
+/* Licencia institucional con su titular, cuando la licencia no está a nombre de la razón social actual */
+function textoLicencia(c) {
+  const I = c.I;
+  if (!I.licencia) return '';
+  return I.licTitular ? `${I.licencia} (emitida a nombre de ${I.licTitular}${I.licRuc ? `, RUC ${I.licRuc}` : ''})` : I.licencia;
+}
 function lugarFecha(c) {
   return `${ph(c.I.ciudad, 'Ciudad')}, ${fLarga(c.fecha)}`;
 }
 
 function destinatarioMEM(c) {
+  /* Sin técnico asignado, el oficio va dirigido a la Dirección en forma general */
+  if (!(c.O.tecnicoNombre || '').trim()) return LINES(['Señores', c.autoridad.toUpperCase(), c.O.direccionMEM || 'Dirección de Licenciamiento y Protección Radiológica', 'Presente.-']);
   return LINES([
     ph(c.O.tecnicoTitulo, 'Título'),
     ph(c.O.tecnicoNombre, 'Nombre del técnico'),
@@ -228,6 +236,45 @@ function docOficioBaja(c) {
     SIGN([c.firmas.rep])
   ];
   return { title: 'Oficio de destino final de equipos', kind: 'carta', blocks };
+}
+
+/* Cambio de OSR: notificación del cese y nombramiento del nuevo OSR (Norma Técnica, art. 5, num. 5.1, lit. f y h).
+   Si el nuevo OSR aún no tiene autorización para esta instalación, el mismo oficio la solicita. */
+function docOficioCambioOSR(c) {
+  const { I, R, O, P } = c;
+  const ant = [R.osrAntTitulo, ph(R.osrAntNombre, 'Nombre del OSR saliente')].filter(Boolean).join(' ');
+  const nuevo = [R.osrTitulo, ph(R.osrNombre, 'Nombre del nuevo OSR')].filter(Boolean).join(' ');
+  const conAut = !!(R.osrAut && R.osrAutCad);
+  const rs = ph(I.razonSocial, 'Razón social').replace(/\.$/, '');
+  const blocks = [
+    Ps(`Oficio Nro. ${ph(O.numOSR, 'Número de oficio de la institución')}`, { align: 'r', bold: true }),
+    Ps(lugarFecha(c), { align: 'r' }),
+    SP(),
+    Ps(`**Asunto:** Notificación de cese de funciones del Oficial de Seguridad Radiológica y nombramiento ${conAut ? 'del nuevo Oficial' : 'y solicitud de autorización del nuevo Oficial'} de Seguridad Radiológica – ${rs}.`),
+    SP(),
+    destinatarioMEM(c),
+    SP(),
+    Ps('De mi consideración:'),
+    Ps(`En mi calidad de representante legal de ${ph(I.razonSocial, 'Razón social')}, RUC ${ph(I.ruc, 'RUC')}${I.licencia ? (I.licTitular ? `, institución que opera con la licencia institucional tipo C ${textoLicencia(c)}` : `, titular de la licencia institucional tipo C ${I.licencia}`) : ''}, para la práctica de ${P.corto} en la instalación ubicada en ${ubicacion(c)}, y en cumplimiento del artículo 5, numeral 5.1, literal f) de la Norma Técnica (${NORMA}), comunico a la Autoridad Reguladora lo siguiente:`, { align: 'j' }),
+    { t: 'kv4', rows: [
+      ['OSR saliente', ant, 'Cédula', ph(R.osrAntCedula, 'Cédula')],
+      ['Autorización OSR', ph(R.osrAntAut, 'N.º de autorización'), 'Fecha de cese', (R.osrCambioFecha ? fLarga(R.osrCambioFecha) : '[Fecha de cese]')],
+      ['Nuevo OSR', nuevo, 'Cédula', ph(R.osrCedula, 'Cédula')],
+      ['Profesión', ph(R.osrProfesion, 'Profesión'), 'Autorización OSR', conAut ? `${R.osrAut}, vigente hasta el ${fLarga(R.osrAutCad)}` : 'En trámite (se solicita en este oficio)']
+    ] },
+    Ps(`1. ${ant} cesa en sus funciones de Oficial de Seguridad Radiológica de la instalación a partir del ${R.osrCambioFecha ? fLarga(R.osrCambioFecha) : '[fecha de cese]'}. Esta notificación se presenta dentro del término de 15 días que fija la norma.`, { align: 'j' }),
+    Ps(`2. Con la misma fecha, la institución nombra como Oficial de Seguridad Radiológica a ${nuevo}, con cédula N.º ${ph(R.osrCedula, 'Cédula')}${R.osrLicencia ? ` y licencia personal tipo A N.º ${R.osrLicencia}` : ''}, de modo que la vigilancia de la seguridad radiológica no se interrumpe. Se adjunta el nombramiento con su aceptación.`, { align: 'j' })
+  ];
+  if (!conAut) blocks.push(Ps(`3. Según el artículo 5, numeral 5.1, literal h) de la Norma Técnica y el Reglamento de Seguridad Radiológica, el Oficial debe estar autorizado por la Autoridad Reguladora. Por ello solicito que se evalúe y se emita la autorización de Oficial de Seguridad Radiológica de ${nuevo} para ${rs}. Se adjunta la documentación de respaldo del profesional.`, { align: 'j' }));
+  blocks.push(
+    Ps(`${conAut ? '3' : '4'}. Solicito que se actualice el registro del Oficial de Seguridad Radiológica en el expediente de la institución${O.tramite ? ` y en el trámite ${O.tramite}` : ''}.`, { align: 'j' }),
+    Ps('Documentos adjuntos:', { bold: true }),
+    L(['Nombramiento y aceptación del nuevo Oficial de Seguridad Radiológica.', conAut ? `Autorización de OSR N.º ${R.osrAut}.` : 'Copia de la cédula, título profesional registrado en la SENESCYT y licencia personal tipo A del nuevo Oficial.', 'Copia de la cédula del representante legal.'], true),
+    Ps(`Para cualquier aclaración, la persona de contacto es ${nuevo}, teléfono ${ph(R.osrTelefono || I.telefono, 'Teléfono')}, correo electrónico ${ph(R.osrCorreo || I.correo, 'Correo')}.`, { align: 'j' }),
+    Ps('Atentamente,'),
+    SIGN([c.firmas.rep])
+  );
+  return { title: 'Oficio de cambio de Oficial de Seguridad Radiológica', kind: 'carta', blocks };
 }
 
 /* ---------------------------------------------------- DECLARACIONES Y NOMBRAMIENTOS */
@@ -1122,6 +1169,7 @@ function docLicenciaInst(c) {
     Ps('LICENCIA INSTITUCIONAL - OPERACIÓN - C', { align: 'c', bold: true }),
     KV([
       ['Código', ph(I.licencia, 'Código de licencia')],
+      ...(I.licTitular ? [['Titular', `${I.licTitular}${I.licRuc ? ' – RUC ' + I.licRuc : ''}`]] : []),
       ['Validez', validez],
       ['Fecha de expedición', I.licenciaExp ? fCorta(I.licenciaExp) : '[fecha]'],
       ['Fecha de expiración', I.licenciaCad ? `${fCorta(I.licenciaCad)} (${estadoVigencia(I.licenciaCad).toLowerCase()})` : '[fecha]']
@@ -1203,7 +1251,7 @@ function blancos(n, cols) { return Array.from({ length: n }, () => Array(cols).f
 
 function docRegLicencias(c) {
   const { I } = c;
-  const filas = [['Institucional', I.razonSocial || '', I.ruc || '', I.licencia || '', fCorta(I.licenciaCad), estadoVigencia(I.licenciaCad)]];
+  const filas = [['Institucional', I.licTitular || I.razonSocial || '', I.licRuc || I.ruc || '', I.licencia || '', fCorta(I.licenciaCad), estadoVigencia(I.licenciaCad)]];
   c.poe.forEach(p => filas.push(['Ocupacional', p.nombre, p.cedula || '', p.licencia || '', fCorta(p.licCad), estadoVigencia(p.licCad)]));
   const blocks = [
     T(['Tipo', 'Titular', 'Cédula / RUC', 'N.º de licencia', 'Caducidad', 'Estado'], [...filas, ...blancos(3, 6)], { small: true }),
@@ -1217,6 +1265,7 @@ function docRegOSR(c) {
   const { R } = c;
   const filas = [];
   if (R.osrNombre) filas.push([R.osrNombre, R.osrCedula || '', R.osrAut || '', fCorta(R.osrAutCad), estadoVigencia(R.osrAutCad), c.P.nombre]);
+  if (R.osrAntNombre) filas.push([R.osrAntNombre, R.osrAntCedula || '', R.osrAntAut || '', '', R.osrCambioFecha ? `Cesó el ${fCorta(R.osrCambioFecha)}` : 'Saliente', c.P.nombre]);
   c.poe.filter(p => p.autOsr && p.nombre !== R.osrNombre).forEach(p => filas.push([p.nombre, p.cedula || '', p.autOsr, '', '', c.P.nombre]));
   const blocks = [
     T(['Nombre', 'Cédula', 'N.º de autorización', 'Caducidad', 'Estado', 'Práctica'], [...filas, ...blancos(2, 6)], { small: true }),
@@ -1402,6 +1451,7 @@ const DOCS = [
   { id: 'OF-RESP', tipo: 'OF-ENT', grupo: 'Oficios', aplica: () => true, build: docOficioRespuesta, nota: 'Respuesta al oficio de notificación' },
   { id: 'OF-DISP', tipo: 'OF-DSP', grupo: 'Oficios', aplica: (c) => c.S.disp.some(d => d.nc), build: docOficioDisposiciones, nota: 'Respuesta al informe de inspección' },
   { id: 'OF-BAJA', tipo: 'OF-BAJ', grupo: 'Oficios', aplica: (c) => c.eqBaja.length > 0, build: docOficioBaja, nota: 'Requisito II.9' },
+  { id: 'OF-OSR', tipo: 'OF-OSR', grupo: 'Oficios', aplica: (c) => !!(c.R.osrAplica && c.R.osrAntNombre), build: docOficioCambioOSR, nota: 'Norma Técnica, art. 5, num. 5.1, lit. f' },
   { id: 'DEC-MAX', tipo: 'DCL-RL', grupo: 'Declaraciones y nombramientos', aplica: () => true, build: docDeclaracionMaxima, nota: 'Requisito I.4' },
   { id: 'NOM-OSR', tipo: 'NOM-OSR', grupo: 'Declaraciones y nombramientos', aplica: (c) => !!c.R.osrAplica, build: docNombramientoOSR, nota: 'Requisito I.7' },
   { id: 'DES-MED', tipo: 'DES-RPP', grupo: 'Declaraciones y nombramientos', aplica: () => true, build: docDesignacionMedico, nota: 'Requisito I.8' },

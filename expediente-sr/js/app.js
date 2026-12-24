@@ -8,7 +8,7 @@ function estadoVacio(practica = 'medico') {
     practica,
     ejemplo: false,
     inst: { razonSocial: '', nombreComercial: '', sede: '', ruc: '', establecimiento: '', tipoEstab: '', actividad: '', licencia: '', licenciaExp: '', licenciaCad: '', kvMax: '', maMax: '', repEmpresa: '', repLegal: '', repCedula: '', repCargo: 'Gerente General', repProfesion: '', repTelefono: '', repCorreo: '', direccion: '', parroquia: '', referencia: '', ciudad: '', provincia: '', codPostal: '', telefono: '', correo: '', logo: null, sello: null },
-    resp: Object.assign({ osrAplica: practica === 'intervencionista', osrTitulo: '', osrNombre: '', osrProfesion: '', osrCedula: '', osrRuc: '', osrDireccion: '', osrAut: '', osrAutCad: '', osrLicencia: '', osrTelefono: '', osrCorreo: '', medTitulo: '', medNombre: '', medCedula: '', medEspecialidad: '', medLicencia: '', medLicCad: '' }, (typeof BD !== 'undefined' && BD.perfil) || {}),
+    resp: Object.assign({ osrAplica: practica === 'intervencionista', osrTitulo: '', osrNombre: '', osrProfesion: '', osrCedula: '', osrRuc: '', osrDireccion: '', osrAut: '', osrAutCad: '', osrLicencia: '', osrTelefono: '', osrCorreo: '', osrAntTitulo: '', osrAntNombre: '', osrAntCedula: '', osrAntAut: '', osrCambioFecha: '', medTitulo: '', medNombre: '', medCedula: '', medEspecialidad: '', medLicencia: '', medLicCad: '' }, (typeof BD !== 'undefined' && BD.perfil) || {}),
     serv: { dosPerDesde: '', dosPerHasta: '', dosCiclo: '', dosReporte: '', dosFechaReporte: '', dosFechaInterp: '', medOcupNombre: '', medOcupRegistro: '', levFecha: '', levInstTipo: 'Cámara de ionización', levInstMarca: '', levInstModelo: '', levInstSerie: '', levInstRango: '', levInstCal: '', levInstLab: '', levInstCert: '', levInstT0: '20', levInstP0: '101,3', levInstVolumen: '', levInstRespuesta: '', levInstMagnitud: 'H*(10)', levInstCalidades: 'ISO 4037 (serie N)', levInstVence: '', levInstPropiedad: '', levInstPrestamoDoc: '', levInstSpecs: '', informeDirigido: '', invHoja: '1', invFecha: '', invDepto: '', invAdmin: '', obsEpp: '', dosEmpresa: '', dosLicencia: '', dosTipo: 'OSL', dosPeriodo: 'Bimestral', dosInicio: '', dosVigencia: '', mantEmpresa: '', mantLicencia: '', mantVigencia: '', mantTecnico: '', mantTecLicencia: '', labMedico: '', eqPrueba: '', modoPrueba: 'Radiografía', fechaPruebaEpp: '' },
     oficio: { autoridad: 'Ministerio de Ambiente y Energía', direccionMEM: 'Dirección de Licenciamiento y Protección Radiológica', numero: '', fecha: '', tramite: '', tecnicoTitulo: 'Especialista', tecnicoNombre: '', tecnicoCargo: 'Técnico de Licenciamiento y Protección Radiológica', numResp: '', numDisp: '', numBaja: '', informeNum: '', informeFecha: '', plazo: '90' },
     meta: { restriccionPOE: '6', restriccionPublico: '1', levCriterio: 'TECDOC-1958 / ARCAL XX (ICRP 103)', blFecha: '', blRevision: '01', blPc: '0,1', blPnc: '0,02', blDensConcreto: '2,4', blDensLadrillo: '1,8', blLadrilloNota: '', blFormatoPlano: 'A3', blMateriales: '', blElementos: '', blObjetivo: '', blJustificacion: '', manualFecha: '', manualRevision: '', manualJustificacion: '', manualUbicacion: '', manualFlujo: '', manualPolitica: '', zonasSupervisadas: '', zonasLibres: '', capParticipantes: '', capObjetivo: '', siglas: '', plantilla: '{TIPO}-{SIGLAS}-{PRAC}-PR-OSR-{AÑO}-{N}', estilo: 'ficha', color: '#1F4E79', version: '01', fechaEmision: hoyISO(), anioPlan: String(new Date().getFullYear()), ubicacion: 'Archivo físico y digital' },
@@ -187,6 +187,8 @@ const F_LIC = [
   { k: 'inst.licencia', l: 'Licencia institucional (código)', ph: 'MEER N° G - 0000' },
   { k: 'inst.licenciaExp', l: 'Fecha de expedición', type: 'date' },
   { k: 'inst.licenciaCad', l: 'Fecha de expiración', type: 'date' },
+  { k: 'inst.licTitular', l: 'Titular que consta en la licencia (solo si es distinto de la razón social)', span: 2, help: 'Ej.: licencia emitida a la persona natural y la institución ya opera como compañía.' },
+  { k: 'inst.licRuc', l: 'RUC del titular de la licencia' },
   { k: 'inst.kvMax', l: 'kV máximo autorizado' },
   { k: 'inst.maMax', l: 'mA máximo autorizado' }
 ];
@@ -211,6 +213,14 @@ const F_OSR = [
   { k: 'resp.osrAutCad', l: 'Caducidad de la autorización', type: 'date', when: s => s.resp.osrAplica },
   { k: 'resp.osrTelefono', l: 'Teléfono' },
   { k: 'resp.osrCorreo', l: 'Correo' }
+];
+const F_OSR_ANT = [
+  { k: 'resp.osrAntTitulo', l: 'Título abreviado' },
+  { k: 'resp.osrAntNombre', l: 'Nombre del OSR saliente', span: 2 },
+  { k: 'resp.osrAntCedula', l: 'Cédula' },
+  { k: 'resp.osrAntAut', l: 'Autorización OSR N.º' },
+  { k: 'resp.osrCambioFecha', l: 'Fecha de cese', type: 'date' },
+  { k: 'oficio.numOSR', l: 'N.º de oficio de la institución' }
 ];
 const F_MED = [
   { k: 'resp.medTitulo', l: 'Título (Dr., Dra., Od.)' },
@@ -519,6 +529,7 @@ function renderSeccion() {
         <label class="interruptor"><input type="checkbox" id="osrAplica" ${s.resp.osrAplica ? 'checked' : ''}><span>La instalación cuenta con OSR autorizado</span></label>
         <p class="lead">${sugiere ? '<b class="alerta-txt">Con sus equipos actuales la Norma exige OSR</b> (4 o más equipos con angiógrafo, tomógrafo, arco en C, litotriptor o telecomandado).' : 'Obligatorio cuando hay 4 o más equipos y entre ellos un angiógrafo, tomógrafo, arco en C, litotriptor o telecomandado. Si no aplica, registre a la persona responsable de la instalación.'}</p>
         ${grupoCampos(F_OSR)}
+        ${s.resp.osrAplica ? `<h3>Cambio de OSR (solo si reemplaza a otro OSR)</h3><p class="lead">Con estos datos se arma el oficio que notifica el cese y el nuevo nombramiento (Norma Técnica, art. 5, num. 5.1, lit. f: término de 15 días). Si el nuevo OSR aún no tiene autorización para esta instalación, el oficio la solicita.</p>${grupoCampos(F_OSR_ANT)}` : ''}
         <div class="perfil"><button class="btn sec" id="btn-perfil-guardar">Guardar como mi perfil de OSR</button>${BD.perfil ? `<button class="btn link" id="btn-perfil-usar">Usar mi perfil (${esc(BD.perfil.osrNombre || '')})</button>` : ''}<small>Su perfil se copia automáticamente en cada expediente nuevo.</small></div>
         <h3>${esc(P.tituloResp)}</h3>${grupoCampos(F_MED)}
         <h3>Servicios contratados</h3>${grupoCampos(F_SERV)}

@@ -36,6 +36,7 @@ Los datos se guardan en el navegador. Use **Respaldo** para descargar el expedie
 | OF-01 | Oficio de entrega de requisitos | Respuesta al oficio |
 | OF-02 | Oficio de cumplimiento de disposiciones | Respuesta al informe de inspección |
 | OF-03 | Oficio de destino final de equipos | II.9 |
+| OF-04 | Oficio de cambio de Oficial de Seguridad Radiológica (cese del saliente, nombramiento y, si hace falta, solicitud de autorización del nuevo) | Norma Técnica, art. 5.1 lit. f |
 | DC-01 | Declaración de Máximo Responsable de la Seguridad Radiológica | I.4 |
 | DC-02 | Nombramiento y aceptación del OSR | I.7 |
 | DC-03 | Designación del responsable de la protección del paciente | I.8 |
